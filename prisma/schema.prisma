@@ -1,0 +1,200 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RiskLevel {
+  LOW
+  MODERATE
+  HIGH
+}
+
+enum PlanStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+  RESTRICTED
+}
+
+enum AdjustmentType {
+  MANUAL_EDIT
+  EXERCISE_SWAP
+  PROGRESSION
+}
+
+model User {
+  id              String           @id @default(cuid())
+  name            String?
+  email           String?          @unique
+  emailVerified   DateTime?
+  image           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  preferences     Json?
+  accounts        Account[]
+  sessions        Session[]
+  surveyResponses SurveyResponse[]
+  workoutPlans    WorkoutPlan[]
+  workoutLogs     WorkoutLog[]
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([sessionToken])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+model SurveyResponse {
+  id                 String       @id @default(cuid())
+  userId             String
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  healthHistory      String
+  injuries           String
+  limitations        String
+  goals              String[]
+  experienceLevel    String
+  workoutFrequency   Int
+  availableEquipment String[]
+  workoutDuration    Int
+  preferences        String
+  dislikes           String
+  riskLevel          RiskLevel
+  riskSummary        String
+  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workoutPlans       WorkoutPlan[]
+}
+
+model Exercise {
+  id                   String            @id
+  name                 String
+  description          String
+  muscleGroups         String[]
+  movementType         String
+  equipment            String[]
+  difficulty           String
+  contraindicationTags String[]
+  replacementFor       String[]
+  plannedExercises     PlannedExercise[]
+}
+
+model WorkoutPlan {
+  id                String           @id @default(cuid())
+  userId            String
+  surveyResponseId  String
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  name              String
+  status            PlanStatus       @default(DRAFT)
+  version           Int              @default(1)
+  summary           String
+  generationContext Json
+  isAiGenerated     Boolean          @default(true)
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  surveyResponse    SurveyResponse   @relation(fields: [surveyResponseId], references: [id], onDelete: Cascade)
+  workoutDays       WorkoutDay[]
+  workoutLogs       WorkoutLog[]
+  adjustments       PlanAdjustment[]
+}
+
+model WorkoutDay {
+  id          String            @id @default(cuid())
+  workoutPlanId String
+  dayIndex    Int
+  label       String
+  goal        String
+  notes       String
+  workoutPlan WorkoutPlan       @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
+  exercises   PlannedExercise[]
+  workoutLogs WorkoutLog[]
+
+  @@unique([workoutPlanId, dayIndex])
+}
+
+model PlannedExercise {
+  id              String         @id @default(cuid())
+  workoutDayId    String
+  exerciseId      String
+  orderIndex      Int
+  sets            Int
+  reps            String
+  restSeconds     Int
+  targetWeight    Float?
+  progressionRule String
+  notes           String
+  workoutDay      WorkoutDay     @relation(fields: [workoutDayId], references: [id], onDelete: Cascade)
+  exercise        Exercise       @relation(fields: [exerciseId], references: [id])
+  exerciseLogs    ExerciseLog[]
+
+  @@unique([workoutDayId, orderIndex])
+}
+
+model WorkoutLog {
+  id            String         @id @default(cuid())
+  userId        String
+  workoutPlanId String
+  workoutDayId  String
+  completedAt   DateTime       @default(now())
+  status        String
+  notes         String
+  fatigue       Int?
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workoutPlan   WorkoutPlan    @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
+  workoutDay    WorkoutDay     @relation(fields: [workoutDayId], references: [id], onDelete: Cascade)
+  exerciseLogs  ExerciseLog[]
+}
+
+model ExerciseLog {
+  id                String          @id @default(cuid())
+  workoutLogId      String
+  plannedExerciseId String
+  actualSets        Int
+  actualReps        String
+  actualWeight      Float?
+  rpe               Int?
+  notes             String
+  workoutLog        WorkoutLog      @relation(fields: [workoutLogId], references: [id], onDelete: Cascade)
+  plannedExercise   PlannedExercise @relation(fields: [plannedExerciseId], references: [id], onDelete: Cascade)
+}
+
+model PlanAdjustment {
+  id            String         @id @default(cuid())
+  workoutPlanId String
+  createdAt     DateTime       @default(now())
+  type          AdjustmentType
+  description   String
+  payload       Json
+  workoutPlan   WorkoutPlan    @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
+}
